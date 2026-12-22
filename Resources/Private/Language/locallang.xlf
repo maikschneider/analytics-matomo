@@ -9,6 +9,9 @@
 			<trans-unit id="bar.label" resname="bar.label">
 				<source>Matomo statistics of this page</source>
 			</trans-unit>
+			<trans-unit id="bar.toggle" resname="bar.toggle">
+				<source>Show Matomo statistics</source>
+			</trans-unit>
 			<trans-unit id="bar.loading" resname="bar.loading">
 				<source>Loading statistics from Matomo…</source>
 			</trans-unit>

@@ -223,6 +223,13 @@ available; a link opens the report in Matomo. :guilabel:`Details` opens
 :ref:`page details <page-details>` with the same page, language and period
 for users who may open that module section.
 
+:guilabel:`View > Show Matomo statistics` in the doc header of the Page module
+switches the bar off and on again, next to :guilabel:`Show hidden content
+elements`. The choice is stored per backend user and is on by default. With
+the bar switched off, the Page module loads nothing of it and asks Matomo
+nothing. Users who may not read content elements have no :guilabel:`View`
+menu and always see the bar.
+
 The bar is loaded asynchronously via a backend AJAX route that inherits its
 access from the Page module, so a slow or unreachable Matomo never slows down
 the module. Pages without a frontend URL (folders, sys folders, links) get no
