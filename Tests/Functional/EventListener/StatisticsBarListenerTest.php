@@ -117,11 +117,40 @@ final class StatisticsBarListenerTest extends FunctionalTestCase
         $this->setUpBackendUser(1);
         self::assertSame('', $this->dispatch(2, [0]));
 
-        $this->setUpBackendUser(3);
+        $this->setUpBackendUser(3)->groupData['tables_select'] .= ',tt_content';
         self::assertStringContainsString('tx-analytics-matomo--loading', $this->dispatch(2, [0]));
 
         $this->setUpBackendUser(1);
         self::assertStringContainsString('tx-analytics-matomo--loading', $this->dispatch(2, [0], ['analyticsMatomoStatisticsBar' => '1']));
+    }
+
+    #[Test]
+    public function showsTheBarToUsersWithoutViewMenuEvenWhenSwitchedOff(): void
+    {
+        $GLOBALS['BE_USER'] = $this->setUpBackendUser(3);
+        $GLOBALS['BE_USER']->uc['analytics_matomo']['statisticsBar'] = false;
+
+        self::assertStringContainsString('tx-analytics-matomo--loading', $this->dispatch(2, [0]));
+
+        $GLOBALS['BE_USER']->groupData['tables_select'] .= ',tt_content';
+        self::assertSame('', $this->dispatch(2, [0]));
+    }
+
+    #[Test]
+    public function keepsTheShownLanguageInTheToggle(): void
+    {
+        $this->dispatch(2, [1]);
+        $toggle = $this->findToggle();
+
+        self::assertNotNull($toggle);
+        $query = [];
+        parse_str((string)parse_url((string)$toggle->getHref(), PHP_URL_QUERY), $query);
+        // TYPO3 v14 reads the "languages" list, v13 the module data "language"
+        if (class_exists(PageContextFactory::class)) {
+            self::assertSame(['1'], $query['languages'] ?? null);
+        } else {
+            self::assertSame('1', $query['language'] ?? null);
+        }
     }
 
     #[Test]
