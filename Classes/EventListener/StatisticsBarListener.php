@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MaikSchneider\AnalyticsMatomo\EventListener;
 
+use MaikSchneider\AnalyticsMatomo\Statistics\PageTarget;
 use MaikSchneider\AnalyticsMatomo\Statistics\PageTargetResolver;
 use MaikSchneider\AnalyticsMatomo\Statistics\Period;
 use MaikSchneider\AnalyticsMatomo\View\StatisticsBarRenderer;
@@ -12,26 +13,44 @@ use TYPO3\CMS\Backend\Context\PageContext;
 use TYPO3\CMS\Backend\Controller\Event\ModifyPageLayoutContentEvent;
 use TYPO3\CMS\Backend\Module\ModuleData;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Backend\Template\Components\Buttons\DropDown\DropDownToggle;
+use TYPO3\CMS\Backend\Template\Components\Buttons\DropDownButton;
+use TYPO3\CMS\Backend\Template\Components\ModifyButtonBarEvent;
 use TYPO3\CMS\Core\Attribute\AsEventListener;
+use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
+use TYPO3\CMS\Core\Imaging\IconFactory;
+use TYPO3\CMS\Core\Imaging\IconSize;
+use TYPO3\CMS\Core\Localization\LanguageService;
 use TYPO3\CMS\Core\Page\PageRenderer;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
  * Adds a loading placeholder of the statistics bar on top of the Page module.
  * The numbers are fetched afterwards by JavaScript, so a slow Matomo never
- * delays the module itself.
+ * delays the module itself. Users switch the bar off in the module's View menu.
  */
-#[AsEventListener('analytics-matomo/statistics-bar')]
-final readonly class StatisticsBarListener
+final class StatisticsBarListener
 {
+    public const USER_SETTING = 'statisticsBar';
+    public const PARAMETER = 'analyticsMatomoStatisticsBar';
+
+    /**
+     * Page of the current Page module request that can show the bar; the doc
+     * header buttons are rendered after the module content.
+     */
+    private ?PageTarget $switchableTarget = null;
+
     public function __construct(
-        private PageTargetResolver $pageTargetResolver,
-        private StatisticsBarRenderer $renderer,
-        private PageRenderer $pageRenderer,
-        private UriBuilder $uriBuilder,
+        private readonly PageTargetResolver $pageTargetResolver,
+        private readonly StatisticsBarRenderer $renderer,
+        private readonly PageRenderer $pageRenderer,
+        private readonly UriBuilder $uriBuilder,
+        private readonly IconFactory $iconFactory,
     ) {
     }
 
-    public function __invoke(ModifyPageLayoutContentEvent $event): void
+    #[AsEventListener('analytics-matomo/statistics-bar')]
+    public function addBar(ModifyPageLayoutContentEvent $event): void
     {
         $request = $event->getRequest();
         $languageId = $this->getSelectedLanguageId($request);
@@ -40,6 +59,11 @@ final readonly class StatisticsBarListener
         }
         $target = $this->pageTargetResolver->resolve((int)($request->getQueryParams()['id'] ?? 0), $languageId);
         if ($target === null) {
+            return;
+        }
+        $this->switchableTarget = $target;
+        $this->storeRequestedVisibility($request);
+        if (!$this->isVisible()) {
             return;
         }
 
@@ -54,6 +78,65 @@ final readonly class StatisticsBarListener
             ]),
             'days' => Period::DAYS[0],
         ]));
+    }
+
+    #[AsEventListener('analytics-matomo/statistics-bar-toggle')]
+    public function addToggle(ModifyButtonBarEvent $event): void
+    {
+        if ($this->switchableTarget === null) {
+            return;
+        }
+        $viewMenu = $this->findViewMenu($event->getButtons());
+        if ($viewMenu === null) {
+            return;
+        }
+        $visible = $this->isVisible();
+        $viewMenu->addItem(GeneralUtility::makeInstance(DropDownToggle::class)
+            ->setLabel($this->getLanguageService()->sL('LLL:EXT:analytics_matomo/Resources/Private/Language/locallang.xlf:bar.toggle'))
+            ->setIcon($this->iconFactory->getIcon('module-analytics-matomo', IconSize::SMALL))
+            ->setActive($visible)
+            ->setHref((string)$this->uriBuilder->buildUriFromRoute('web_layout', [
+                'id' => $this->switchableTarget->pageId,
+                self::PARAMETER => $visible ? 0 : 1,
+            ])));
+        $this->switchableTarget = null;
+    }
+
+    private function storeRequestedVisibility(ServerRequestInterface $request): void
+    {
+        $requested = $request->getQueryParams()[self::PARAMETER] ?? null;
+        if ($requested === null) {
+            return;
+        }
+        $user = $this->getBackendUser();
+        $user->uc['analytics_matomo'][self::USER_SETTING] = (bool)$requested;
+        $user->writeUC();
+    }
+
+    private function isVisible(): bool
+    {
+        return (bool)($this->getBackendUser()->uc['analytics_matomo'][self::USER_SETTING] ?? true);
+    }
+
+    /**
+     * Core's View menu, which holds "Show hidden content elements". Users who
+     * may not read content elements have none.
+     *
+     * @param array<string, array<int, list<mixed>>> $buttons
+     */
+    private function findViewMenu(array $buttons): ?DropDownButton
+    {
+        $label = $this->getLanguageService()->sL('LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.view');
+        foreach ($buttons as $groups) {
+            foreach ($groups as $groupButtons) {
+                foreach ($groupButtons as $button) {
+                    if ($button instanceof DropDownButton && $button->getLabel() === $label) {
+                        return $button;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -77,5 +160,15 @@ final readonly class StatisticsBarListener
             return null;
         }
         return max(0, (int)$moduleData->get('language'));
+    }
+
+    private function getBackendUser(): BackendUserAuthentication
+    {
+        return $GLOBALS['BE_USER'];
+    }
+
+    private function getLanguageService(): LanguageService
+    {
+        return $GLOBALS['LANG'];
     }
 }
