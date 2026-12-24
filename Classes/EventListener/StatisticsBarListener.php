@@ -10,6 +10,7 @@ use MaikSchneider\AnalyticsMatomo\Statistics\Period;
 use MaikSchneider\AnalyticsMatomo\View\StatisticsBarRenderer;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Context\PageContext;
+use TYPO3\CMS\Backend\Context\PageContextFactory;
 use TYPO3\CMS\Backend\Controller\Event\ModifyPageLayoutContentEvent;
 use TYPO3\CMS\Backend\Module\ModuleData;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
@@ -98,8 +99,18 @@ final class StatisticsBarListener
             ->setHref((string)$this->uriBuilder->buildUriFromRoute('web_layout', [
                 'id' => $this->switchableTarget->pageId,
                 self::PARAMETER => $visible ? 0 : 1,
+                ...$this->getLanguageParameter($this->switchableTarget->languageId),
             ])));
         $this->switchableTarget = null;
+    }
+
+    /**
+     * @return array<string, int|list<int>>
+     */
+    private function getLanguageParameter(int $languageId): array
+    {
+        // TYPO3 v14 reads a list of languages, v13 a single one into the module data
+        return class_exists(PageContextFactory::class) ? ['languages' => [$languageId]] : ['language' => $languageId];
     }
 
     private function storeRequestedVisibility(ServerRequestInterface $request): void
@@ -113,9 +124,15 @@ final class StatisticsBarListener
         $user->writeUC();
     }
 
+    /**
+     * Users who may not read content elements have no View menu to switch the
+     * bar on again.
+     */
     private function isVisible(): bool
     {
-        return (bool)($this->getBackendUser()->uc['analytics_matomo'][self::USER_SETTING] ?? true);
+        $user = $this->getBackendUser();
+        return !$user->check('tables_select', 'tt_content')
+            || (bool)($user->uc['analytics_matomo'][self::USER_SETTING] ?? true);
     }
 
     /**
