@@ -60,7 +60,7 @@ final class UrlDayRows
                 continue;
             }
             foreach ($counts as $column => $value) {
-                $rows[$hash]['counts'][$column] = ($rows[$hash]['counts'][$column] ?? 0) + $value;
+                $rows[$hash]['counts'][$column] += $value;
             }
             // The busiest variant is shown; the first one seen wins a tie
             if ($counts['nb_hits'] > $displayHits[$hash]) {

@@ -129,6 +129,7 @@ final class PageViewStoreTest extends FunctionalTestCase
         $this->get(CacheManager::class)->getCache('analytics_matomo')->flush();
         $this->timezone = 'America/New_York';
         $source = $this->store()->source($this->configuration(), null, $week);
+        self::assertNotNull($source);
         self::assertTrue($source->isComplete);
         self::assertSame(['from' => 20261118, 'to' => 20261123], array_intersect_key($source->of($week), ['from' => true, 'to' => true]));
     }
