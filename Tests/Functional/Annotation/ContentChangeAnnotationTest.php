@@ -86,6 +86,14 @@ final class ContentChangeAnnotationTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function restrictingThePageAnnotatesItsDefaultLanguageUrlOnly(): void
+    {
+        $this->dataHandler(['pages' => [2 => ['fe_group' => '-2']]], []);
+
+        self::assertSame(['TYPO3: https://example.com/about edited by admin'], array_values(array_filter(array_column($this->calls, 'note'))));
+    }
+
+    #[Test]
     public function newAndDeletedContentElementsCount(): void
     {
         $dataHandler = $this->dataHandler(['tt_content' => ['NEW1' => ['pid' => 2, 'CType' => 'header', 'header' => 'New']]], []);

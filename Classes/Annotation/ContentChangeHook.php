@@ -40,13 +40,10 @@ final readonly class ContentChangeHook
         if ($dataHandler->BE_USER->workspace !== 0 || ($table === 'pages' && $status === 'new')) {
             return;
         }
-        // Saving a record also refreshes the translation state of its translations, which changes nothing visible
-        $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
-        $bookkeeping = [(string)($ctrl['tstamp'] ?? ''), (string)($ctrl['transOrigDiffSourceField'] ?? ''), 'l10n_state'];
-        if (array_diff_key($fieldArray, array_flip($bookkeeping)) === []) {
-            return;
+        $uid = (int)($dataHandler->substNEWwithIDs[$id] ?? $id);
+        if ($this->changesSomethingVisible($table, $uid, $fieldArray)) {
+            $this->dispatch($table, $uid, $dataHandler);
         }
-        $this->dispatch($table, (int)($dataHandler->substNEWwithIDs[$id] ?? $id), $dataHandler);
     }
 
     /**
@@ -60,6 +57,29 @@ final readonly class ContentChangeHook
         if ($isPublish || $isLiveDelete) {
             $this->dispatch($table, (int)$id, $dataHandler);
         }
+    }
+
+    /**
+     * Saving a record also refreshes the translation state of its translations and synchronizes
+     * the frontend user groups of page translations. Neither is visible: frontend access to a
+     * page translation is evaluated on its default language page.
+     *
+     * @param array<string, mixed> $fieldArray
+     */
+    private function changesSomethingVisible(string $table, int $uid, array $fieldArray): bool
+    {
+        $ctrl = $GLOBALS['TCA'][$table]['ctrl'] ?? [];
+        $bookkeeping = [(string)($ctrl['tstamp'] ?? ''), (string)($ctrl['transOrigDiffSourceField'] ?? ''), 'l10n_state'];
+        $changedFields = array_keys(array_diff_key($fieldArray, array_flip($bookkeeping)));
+        if ($changedFields === []) {
+            return false;
+        }
+        $userGroupField = (string)($ctrl['enablecolumns']['fe_group'] ?? '');
+        if ($table !== 'pages' || $changedFields !== [$userGroupField]) {
+            return true;
+        }
+        $languageField = (string)($ctrl['languageField'] ?? '');
+        return (int)(BackendUtility::getRecord('pages', $uid, $languageField, '', false)[$languageField] ?? 0) === 0;
     }
 
     private function dispatch(string $table, int $uid, DataHandler $dataHandler): void
